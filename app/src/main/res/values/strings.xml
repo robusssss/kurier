@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Názov Apky</string>
+    <string name="app_name">Kuriér</string>
 
     <!-- Bottom navigation -->
     <string name="nav_overview">Prehľad</string>
