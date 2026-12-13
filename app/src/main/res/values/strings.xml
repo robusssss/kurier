@@ -1,0 +1,81 @@
+<resources>
+    <string name="app_name">Názov Apky</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_overview">Prehľad</string>
+    <string name="nav_shifts">Zmeny</string>
+    <string name="nav_fuel">Tankovanie</string>
+
+    <!-- Periods -->
+    <string name="period_today">Dnes</string>
+    <string name="period_week">Tento týždeň</string>
+    <string name="period_month">Tento mesiac</string>
+    <string name="period_all">Celkovo</string>
+
+    <!-- Overview Screen -->
+    <string name="overview_title">Prehľad kuriéra</string>
+    <string name="overview_subtitle">Výkon, zisk a náklady na palivo</string>
+    <string name="kpi_net_profit">Čistý zisk</string>
+    <string name="kpi_gross_earnings">Hrubý zárobok</string>
+    <string name="kpi_fuel_cost">Náklady na palivo</string>
+    <string name="kpi_distance_total">Prejdené kilometre</string>
+    <string name="kpi_time_total">Odpracovaný čas</string>
+    <string name="kpi_hourly_net">Čistý zárobok / hod</string>
+    <string name="kpi_per_km_net">Čistý zárobok / km</string>
+    <string name="kpi_avg_consumption">Priemerná spotreba</string>
+    <string name="action_add_shift">+ Pridať zmenu</string>
+    <string name="action_add_fuel">+ Pridať tankovanie</string>
+    <string name="overview_empty_title">Zatiaľ žiadne záznamy za toto obdobie</string>
+    <string name="overview_empty_hint">Pridajte prvú pracovnú zmenu alebo tankovanie pomocou tlačidiel vyššie.</string>
+
+    <!-- Shifts Screen -->
+    <string name="shifts_title">Denník zmien</string>
+    <string name="shifts_form_add">Nová pracovná zmena</string>
+    <string name="shifts_form_edit">Upraviť zmenu</string>
+    <string name="shifts_list_title">História zmien</string>
+    <string name="shifts_empty_title">Zatiaľ nemáte uložené zmeny</string>
+    <string name="shifts_empty_hint">Vyplňte formulár vyššie a uložte svoju prvú jazdu.</string>
+    <string name="field_date">Dátum</string>
+    <string name="field_time_from">Čas OD</string>
+    <string name="field_time_to">Čas DO</string>
+    <string name="calculated_duration">Trvanie zmeny: %1$s</string>
+    <string name="distance_mode_direct">Priamo km</string>
+    <string name="distance_mode_odometer">Tachometer</string>
+    <string name="field_distance_km">Prejdené km</string>
+    <string name="field_odo_start">Začiatok (km)</string>
+    <string name="field_odo_end">Koniec (km)</string>
+    <string name="calculated_distance">Vypočítaná vzdialenosť: %1$s km</string>
+    <string name="field_base_earnings">Denný zárobok (€)</string>
+    <string name="field_tips">Prepitné / tringelty (€)</string>
+    <string name="field_note">Poznámka (platforma, porucha…)</string>
+    <string name="action_save_shift">Uložiť zmenu</string>
+    <string name="action_update_shift">Uložiť zmeny</string>
+    <string name="action_cancel_edit">Zrušiť úpravu</string>
+
+    <!-- Fueling Screen -->
+    <string name="fuel_title">Tankovanie</string>
+    <string name="fuel_form_add">Nové tankovanie</string>
+    <string name="fuel_form_edit">Upraviť tankovanie</string>
+    <string name="fuel_list_title">História tankovaní</string>
+    <string name="fuel_empty_title">Zatiaľ žiadne tankovania</string>
+    <string name="fuel_empty_hint">Zaznamenajte prvé tankovanie pre presný výpočet čistého zisku a spotreby.</string>
+    <string name="field_date_time">Dátum a čas</string>
+    <string name="field_total_cost">Suma spolu (€)</string>
+    <string name="fuel_calc_mode_price">Zadať cenu €/l</string>
+    <string name="fuel_calc_mode_liters">Zadať litre</string>
+    <string name="field_price_per_liter">Cena za liter (€/l)</string>
+    <string name="field_liters">Natankované litre (l)</string>
+    <string name="field_odometer_optional">Stav tachometra (km) – voliteľné</string>
+    <string name="action_save_fuel">Uložiť tankovanie</string>
+    <string name="action_update_fuel">Uložiť zmeny</string>
+
+    <!-- Common actions & dialogs -->
+    <string name="action_edit">Upraviť</string>
+    <string name="action_delete">Vymazať</string>
+    <string name="dialog_delete_title">Vymazať záznam?</string>
+    <string name="dialog_delete_shift_msg">Naozaj chcete natrvalo vymazať túto zmenu?</string>
+    <string name="dialog_delete_fuel_msg">Naozaj chcete natrvalo vymazať toto tankovanie?</string>
+    <string name="dialog_confirm_delete">Vymazať</string>
+    <string name="dialog_cancel">Zrušiť</string>
+    <string name="dialog_ok">Potvrdiť</string>
+</resources>

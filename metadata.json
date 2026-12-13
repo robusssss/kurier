@@ -1,0 +1,6 @@
+{
+  "name": "Názov Apky",
+  "description": "Prehľadná slovenská aplikácia pre kuriéra na evidenciu zmien, jázd, zárobkov a tankovania.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
