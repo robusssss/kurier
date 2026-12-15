@@ -30,10 +30,10 @@
 
 | Prehľad kuriéra | Nové tankovanie (OCR) | História a štatistiky |
 
-| *<img width="309" height="656" alt="obrázok" src="https://github.com/user-attachments/assets/ff9404d2-e38d-4085-93f5-6c935a467d21" />
-* | *<img width="328" height="704" alt="obrázok" src="https://github.com/user-attachments/assets/c4053a12-009d-40f4-9925-93e4107de1db" />
-* | *<img width="331" height="697" alt="obrázok" src="https://github.com/user-attachments/assets/0a88e200-0ae0-4429-905d-77fb22faff20" />
+| *<img width="309" height="656" alt="obrázok" src="https://github.com/user-attachments/assets/ff9404d2-e38d-4085-93f5-6c935a467d21" /> * | *<img width="328" height="704" alt="obrázok" src="https://github.com/user-attachments/assets/c4053a12-009d-40f4-9925-93e4107de1db" /> * | *<img width="331" height="697" alt="obrázok" src="https://github.com/user-attachments/assets/0a88e200-0ae0-4429-905d-77fb22faff20" />
 * |
+
+
 
 ---
 
