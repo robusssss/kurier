@@ -133,7 +133,7 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
         CourierRepository(db.shiftDao(), db.fuelingDao())
     }
     private val updateRepository: GitHubUpdateRepository by lazy {
-        GitHubUpdateRepository(application)
+        GitHubUpdateRepository()
     }
 
     private val selectedPeriod = MutableStateFlow(PeriodFilter.TODAY)
@@ -142,9 +142,6 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
     private val statusMessage = MutableStateFlow<String?>(null)
     private val updateUiState = MutableStateFlow(UpdateUiState())
 
-    init {
-        checkUpdatesOnStartup()
-    }
 
     private val formsFlow = combine(
         shiftFormState,
@@ -191,57 +188,29 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
         initialValue = CourierUiState(),
     )
 
-    private fun checkUpdatesOnStartup() {
-        viewModelScope.launch {
-            when (val outcome = updateRepository.checkForUpdates()) {
-                is UpdateCheckOutcome.UpdateAvailable -> {
-                    updateUiState.update { it.copy(availableRelease = outcome.release) }
-                }
-                UpdateCheckOutcome.UpToDate, UpdateCheckOutcome.Skipped -> Unit
-            }
-        }
-    }
+    fun checkUpdatesManually() = checkUpdates(manual = true)
 
-    fun checkUpdatesManually() {
+    fun checkUpdates(manual: Boolean = false) {
         if (updateUiState.value.isChecking) return
+        updateUiState.update { it.copy(isChecking = true, manualStatusMessage = null) }
         viewModelScope.launch {
-            updateUiState.update { it.copy(isChecking = true, manualStatusMessage = null) }
-            when (val outcome = updateRepository.checkForUpdates()) {
-                is UpdateCheckOutcome.UpdateAvailable -> {
-                    updateUiState.update {
-                        it.copy(
-                            isChecking = false,
-                            availableRelease = outcome.release,
-                            manualStatusMessage = null,
-                        )
-                    }
-                }
-                UpdateCheckOutcome.UpToDate -> {
-                    updateUiState.update {
-                        it.copy(
-                            isChecking = false,
-                            manualStatusMessage = "Máte najnovšiu verziu aplikácie.",
-                        )
-                    }
-                }
-                UpdateCheckOutcome.Skipped -> {
-                    // Silent skip when offline or unavailable
-                    updateUiState.update {
-                        it.copy(isChecking = false, manualStatusMessage = null)
-                    }
-                }
+            val result = updateRepository.checkForUpdates()
+            val message = when (result) {
+                is UpdateCheckOutcome.UpdateAvailable -> null
+                UpdateCheckOutcome.UpToDate -> "Máte najnovšiu verziu aplikácie."
+                UpdateCheckOutcome.Skipped -> "Aktualizáciu sa nepodarilo overiť. Skúste to neskôr."
+            }
+            updateUiState.update {
+                it.copy(
+                    isChecking = false,
+                    availableRelease = (result as? UpdateCheckOutcome.UpdateAvailable)?.release,
+                    manualStatusMessage = if (manual) message else null,
+                )
             }
         }
     }
 
     fun dismissUpdateDialog() {
-        updateUiState.update { it.copy(availableRelease = null) }
-    }
-
-    fun acknowledgeReleaseAndClearDialog() {
-        updateUiState.value.availableRelease?.let { release ->
-            updateRepository.markReleaseSeen(release)
-        }
         updateUiState.update { it.copy(availableRelease = null) }
     }
 

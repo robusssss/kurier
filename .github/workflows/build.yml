@@ -1,27 +1,80 @@
 name: Build and Release APK
 on:
   push:
-    paths-ignore:
-      - 'README.md'
+    branches: [main, kurier-updates]
+    paths-ignore: ['README.md', 'tools/**']
   workflow_dispatch:
+
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: kurier-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
-      - run: keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-      - run: chmod +x gradlew
-      - run: ./gradlew assembleDebug
-      - run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/kurier.apk
-      - uses: softprops/action-gh-release@v2
+      - name: Test and build unsigned APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest --tests com.example.AppUpdateCheckerTest :app:assembleRelease -PkurierBuild="$GITHUB_RUN_NUMBER"
+          cp app/build/outputs/apk/release/*-unsigned.apk unsigned.apk
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: latest
-          name: Kuriér Denník (Najnovšia verzia)
-          files: app/build/outputs/apk/debug/kurier.apk
+          name: unsigned
+          path: unsigned.apk
+          retention-days: 1
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+      - name: Sign APK and verify certificate
+        id: sign
+        env:
+          KEY_B64: ${{ secrets.KURIER_KEYSTORE_BASE64 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$KEY_B64" ]; then
+            echo "::warning::Chýba KURIER_KEYSTORE_BASE64. Vydanie zostáva nezmenené."
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/kurier.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_B64" | base64 -d > "$key"
+          unset KEY_B64
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" sign --ks "$key" --ks-pass pass:android --out kurier.apk unsigned.apk
+          "$signer" verify --print-certs kurier.apk
+          old=$(gh release view latest -R "$GITHUB_REPOSITORY" --json name --jq .name)
+          if [[ "$old" =~ ^Kuriér\ Denník\ 1\.([0-9]+)$ ]]; then
+            (( GITHUB_RUN_NUMBER > BASH_REMATCH[1] )) || exit 1
+            mkdir previous
+            gh release download latest -R "$GITHUB_REPOSITORY" -p kurier.apk -D previous
+            cert() { "$signer" verify --print-certs "$1" | grep 'certificate SHA-256 digest:'; }
+            previous=$(cert previous/kurier.apk)
+            current=$(cert kurier.apk)
+            test -n "$current" && test "$previous" = "$current" || exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Update latest
+        if: steps.sign.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload latest kurier.apk --clobber -R "$GITHUB_REPOSITORY"
+          gh release edit latest -R "$GITHUB_REPOSITORY" --title "Kuriér Denník 1.$GITHUB_RUN_NUMBER" --notes "Verzia 1.$GITHUB_RUN_NUMBER. Pri prechode z 1.0 si pred odinštalovaním zálohujte údaje. Podpis aplikácie sa zmenil."

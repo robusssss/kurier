@@ -2,72 +2,30 @@ package com.example.domain
 
 import org.json.JSONObject
 
-data class GitHubReleaseInfo(
-    val tagName: String,
-    val title: String,
-    val publishedAt: String,
-    val body: String,
-)
+data class GitHubReleaseInfo(val title: String, val versionCode: Int, val body: String)
 
 object AppUpdateEvaluator {
-
     const val LATEST_RELEASE_API_URL =
-        "https://api.github.com/repos/robusssss/kurier/releases/latest"
+        "https://api.github.com/repos/robusssss/kurier/releases/tags/latest"
     const val LATEST_APK_DOWNLOAD_URL =
-        "https://github.com/robusssss/kurier/releases/latest/download/kurier.apk"
+        "https://github.com/robusssss/kurier/releases/download/latest/kurier.apk"
 
-    fun parseReleaseJson(jsonString: String): GitHubReleaseInfo? {
-        if (jsonString.isBlank()) return null
-        return runCatching {
-            val json = JSONObject(jsonString)
-            val publishedAt = json.optString("published_at", "").trim()
-            if (publishedAt.isEmpty()) return null
-            val tagName = json.optString("tag_name", "").trim()
-            val name = json.optString("name", "").trim()
-            val body = json.optString("body", "").trim()
-            GitHubReleaseInfo(
-                tagName = tagName,
-                title = name.ifEmpty { tagName },
-                publishedAt = publishedAt,
-                body = body,
-            )
-        }.getOrNull()
-    }
+    fun isNewer(remote: Int, installed: Int) = remote > installed
 
-    /**
-     * Determines whether the remote release differs from the stored release metadata
-     * (`published_at` or `body`), or represents a newer version tag when no baseline
-     * has been recorded yet.
-     */
-    fun shouldPromptUpdate(
-        remote: GitHubReleaseInfo,
-        savedPublishedAt: String?,
-        savedBody: String?,
-        currentVersionName: String,
-    ): Boolean {
-        if (savedPublishedAt == null && savedBody == null) {
-            return isTagNewerThan(remote.tagName, currentVersionName)
-        }
-        return remote.publishedAt != savedPublishedAt || remote.body != savedBody
-    }
+    fun buildNumber(title: String): Int? =
+        Regex("""Kuriér Denník 1\.([0-9]+)""").matchEntire(title)
+            ?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..2099999999 }
 
-    fun isTagNewerThan(remoteTag: String, currentVersionName: String): Boolean {
-        val remoteParts = extractVersionParts(remoteTag)
-        val localParts = extractVersionParts(currentVersionName)
-        if (remoteParts.isEmpty() || localParts.isEmpty()) return false
-        val maxLen = maxOf(remoteParts.size, localParts.size)
-        for (i in 0 until maxLen) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val l = localParts.getOrElse(i) { 0 }
-            if (r > l) return true
-            if (r < l) return false
-        }
-        return false
-    }
-
-    private fun extractVersionParts(raw: String): List<Int> {
-        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
-        val numericPrefix = Regex("""^\d+(?:\.\d+)*""").find(cleaned)?.value ?: return emptyList()
-        return numericPrefix.split('.').mapNotNull { it.toIntOrNull() }
-    }
+    fun parseReleaseJson(jsonString: String): GitHubReleaseInfo? = runCatching {
+        val json = JSONObject(jsonString)
+        if (json.getString("tag_name") != "latest" || json.optBoolean("draft")) return null
+        val build = buildNumber(json.getString("name")) ?: return null
+        val assets = json.getJSONArray("assets")
+        if ((0 until assets.length()).none {
+                val asset = assets.getJSONObject(it)
+                asset.optString("name") == "kurier.apk" && asset.optString("state") == "uploaded" &&
+                    asset.optLong("size") > 0
+            }) return null
+        GitHubReleaseInfo("1.$build", build + 1, "Stiahnite APK a potvrďte inštaláciu v Androide.")
+    }.getOrNull()
 }

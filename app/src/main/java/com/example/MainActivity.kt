@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
 fun KurierApp(
     viewModel: CourierViewModel = viewModel(),
 ) {
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.checkUpdates() }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -116,7 +119,7 @@ fun KurierApp(
         UpdateAvailableDialog(
             release = release,
             onDownloadClick = {
-                viewModel.acknowledgeReleaseAndClearDialog()
+                viewModel.dismissUpdateDialog()
                 runCatching {
                     val intent = Intent(
                         Intent.ACTION_VIEW,

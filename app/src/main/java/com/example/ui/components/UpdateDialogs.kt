@@ -75,7 +75,7 @@ fun UpdateAvailableDialog(
                         color = MaterialTheme.colorScheme.primaryContainer,
                     ) {
                         Text(
-                            text = release.title,
+                            text = "Aktuálna verzia: ${BuildConfig.VERSION_NAME}\nNová verzia: ${release.title}",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                             fontWeight = FontWeight.Bold,
