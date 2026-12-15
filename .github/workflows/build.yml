@@ -1,5 +1,9 @@
 name: Build and Release APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore:
+      - 'README.md'
+  workflow_dispatch:
 permissions:
   contents: write
 
@@ -18,7 +22,6 @@ jobs:
       - run: mv app/build/outputs/apk/debug/*.apk app/build/outputs/apk/debug/kurier.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.${{ github.run_number }}
-          name: Kuriér Denník v1.${{ github.run_number }}
+          tag_name: latest
+          name: Kuriér Denník (Najnovšia verzia)
           files: app/build/outputs/apk/debug/kurier.apk
-
