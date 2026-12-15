@@ -11,5 +11,6 @@ data class FuelingEntity(
     val pricePerLiterEur: Double,
     val liters: Double,
     val odometerKm: Double? = null,
+    val receiptPhotoPath: String? = null,
     val createdAtMillis: Long = System.currentTimeMillis(),
 )

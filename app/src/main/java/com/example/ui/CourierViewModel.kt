@@ -1,17 +1,24 @@
 package com.example.ui
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.CourierRepository
+import com.example.data.GitHubUpdateRepository
+import com.example.data.ReceiptMediaManager
+import com.example.data.UpdateCheckOutcome
 import com.example.data.local.CourierDatabase
 import com.example.data.local.FuelingEntity
 import com.example.data.local.ShiftEntity
 import com.example.domain.CourierCalculators
 import com.example.domain.CourierDateUtils
 import com.example.domain.CourierNumberUtils
+import com.example.domain.GitHubReleaseInfo
 import com.example.domain.OverviewStats
+import com.example.domain.ParsedReceiptData
 import com.example.domain.PeriodFilter
+import com.example.domain.ReceiptOcrParser
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +26,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class DistanceInputMode {
     DIRECT_KM,
@@ -67,6 +75,9 @@ data class FuelFormState(
     val pricePerLiterInput: String = "",
     val litersInput: String = "",
     val odometerInput: String = "",
+    val receiptPhotoPath: String? = null,
+    val isScanningReceipt: Boolean = false,
+    val receiptOcrHint: String? = null,
     val errorMessage: String? = null,
 ) {
     val computedPricePerLiter: Double?
@@ -94,6 +105,12 @@ data class FuelFormState(
         }
 }
 
+data class UpdateUiState(
+    val availableRelease: GitHubReleaseInfo? = null,
+    val isChecking: Boolean = false,
+    val manualStatusMessage: String? = null,
+)
+
 data class CourierUiState(
     val selectedPeriod: PeriodFilter = PeriodFilter.TODAY,
     val overviewStats: OverviewStats = CourierCalculators.calculateOverviewStats(
@@ -107,6 +124,7 @@ data class CourierUiState(
     val fuelForm: FuelFormState = FuelFormState(),
     val overallConsumptionLPer100Km: Double? = null,
     val statusMessage: String? = null,
+    val updateState: UpdateUiState = UpdateUiState(),
 )
 
 class CourierViewModel(application: Application) : AndroidViewModel(application) {
@@ -114,19 +132,35 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
         val db = CourierDatabase.getInstance(application)
         CourierRepository(db.shiftDao(), db.fuelingDao())
     }
+    private val updateRepository: GitHubUpdateRepository by lazy {
+        GitHubUpdateRepository(application)
+    }
 
     private val selectedPeriod = MutableStateFlow(PeriodFilter.TODAY)
     private val shiftFormState = MutableStateFlow(ShiftFormState())
     private val fuelFormState = MutableStateFlow(FuelFormState())
     private val statusMessage = MutableStateFlow<String?>(null)
+    private val updateUiState = MutableStateFlow(UpdateUiState())
+
+    init {
+        checkUpdatesOnStartup()
+    }
 
     private val formsFlow = combine(
         shiftFormState,
         fuelFormState,
         statusMessage,
-    ) { shiftForm, fuelForm, msg ->
-        Triple(shiftForm, fuelForm, msg)
+        updateUiState,
+    ) { shiftForm, fuelForm, msg, update ->
+        Quadruple(shiftForm, fuelForm, msg, update)
     }
+
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D,
+    )
 
     val uiState: StateFlow<CourierUiState> = combine(
         selectedPeriod,
@@ -134,7 +168,7 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
         repository.allFuelings,
         formsFlow,
     ) { period, shifts, fuelings, forms ->
-        val (shiftForm, fuelForm, msg) = forms
+        val (shiftForm, fuelForm, msg, update) = forms
         val overviewStats = CourierCalculators.calculateOverviewStats(
             period = period,
             shifts = shifts,
@@ -149,6 +183,7 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
             fuelForm = fuelForm,
             overallConsumptionLPer100Km = CourierCalculators.calculateAverageConsumption(fuelings),
             statusMessage = msg,
+            updateState = update,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -156,12 +191,74 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
         initialValue = CourierUiState(),
     )
 
+    private fun checkUpdatesOnStartup() {
+        viewModelScope.launch {
+            when (val outcome = updateRepository.checkForUpdates()) {
+                is UpdateCheckOutcome.UpdateAvailable -> {
+                    updateUiState.update { it.copy(availableRelease = outcome.release) }
+                }
+                UpdateCheckOutcome.UpToDate, UpdateCheckOutcome.Skipped -> Unit
+            }
+        }
+    }
+
+    fun checkUpdatesManually() {
+        if (updateUiState.value.isChecking) return
+        viewModelScope.launch {
+            updateUiState.update { it.copy(isChecking = true, manualStatusMessage = null) }
+            when (val outcome = updateRepository.checkForUpdates()) {
+                is UpdateCheckOutcome.UpdateAvailable -> {
+                    updateUiState.update {
+                        it.copy(
+                            isChecking = false,
+                            availableRelease = outcome.release,
+                            manualStatusMessage = null,
+                        )
+                    }
+                }
+                UpdateCheckOutcome.UpToDate -> {
+                    updateUiState.update {
+                        it.copy(
+                            isChecking = false,
+                            manualStatusMessage = "Máte najnovšiu verziu aplikácie.",
+                        )
+                    }
+                }
+                UpdateCheckOutcome.Skipped -> {
+                    // Silent skip when offline or unavailable
+                    updateUiState.update {
+                        it.copy(isChecking = false, manualStatusMessage = null)
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        updateUiState.update { it.copy(availableRelease = null) }
+    }
+
+    fun acknowledgeReleaseAndClearDialog() {
+        updateUiState.value.availableRelease?.let { release ->
+            updateRepository.markReleaseSeen(release)
+        }
+        updateUiState.update { it.copy(availableRelease = null) }
+    }
+
+    fun clearManualUpdateStatus() {
+        updateUiState.update { it.copy(manualStatusMessage = null) }
+    }
+
     fun selectPeriod(period: PeriodFilter) {
         selectedPeriod.value = period
     }
 
     fun clearStatusMessage() {
         statusMessage.value = null
+    }
+
+    fun notifyMessage(message: String) {
+        statusMessage.value = message
     }
 
     // --- Shift Form Actions ---
@@ -396,6 +493,109 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
         fuelFormState.update { it.copy(odometerInput = value, errorMessage = null) }
     }
 
+    fun processReceiptFromGallery(uri: Uri) {
+        viewModelScope.launch {
+            fuelFormState.update { it.copy(isScanningReceipt = true, errorMessage = null) }
+            val savedPath = ReceiptMediaManager.persistImageFromUri(getApplication(), uri)
+            if (savedPath == null) {
+                fuelFormState.update { it.copy(isScanningReceipt = false) }
+                statusMessage.value = "Nepodarilo sa načítať vybraný obrázok."
+                return@launch
+            }
+            applyScannedReceiptFile(savedPath)
+        }
+    }
+
+    fun processReceiptFromCameraFile(tempFile: File) {
+        viewModelScope.launch {
+            fuelFormState.update { it.copy(isScanningReceipt = true, errorMessage = null) }
+            val savedPath = ReceiptMediaManager.persistImageFromFile(getApplication(), tempFile)
+            if (savedPath == null) {
+                fuelFormState.update { it.copy(isScanningReceipt = false) }
+                statusMessage.value = "Nepodarilo sa uložiť fotku z kamery."
+                return@launch
+            }
+            applyScannedReceiptFile(savedPath)
+        }
+    }
+
+    private suspend fun applyScannedReceiptFile(savedPath: String) {
+        fuelFormState.update {
+            it.copy(
+                receiptPhotoPath = savedPath,
+                isScanningReceipt = true,
+                receiptOcrHint = null,
+            )
+        }
+
+        val parsed: ParsedReceiptData = runCatching {
+            val rawText = ReceiptMediaManager.recognizeTextFromFile(getApplication(), savedPath)
+            ReceiptOcrParser.parse(rawText)
+        }.getOrElse {
+            ParsedReceiptData()
+        }
+
+        val detectedParts = mutableListOf<String>()
+        fuelFormState.update { current ->
+            var nextDate = current.dateEpochDay
+            if (parsed.dateEpochDay != null) {
+                nextDate = parsed.dateEpochDay
+                detectedParts.add("dátum")
+            }
+
+            var nextTotal = current.totalCostInput
+            if (parsed.totalCostEur != null) {
+                nextTotal = CourierNumberUtils.formatInputDecimal(parsed.totalCostEur, 2)
+                detectedParts.add("suma")
+            }
+
+            var nextMode = current.calcMode
+            var nextPrice = current.pricePerLiterInput
+            var nextLiters = current.litersInput
+
+            if (parsed.pricePerLiterEur != null) {
+                nextMode = FuelCalcMode.BY_PRICE_PER_LITER
+                nextPrice = CourierNumberUtils.formatInputDecimal(parsed.pricePerLiterEur, 3)
+                detectedParts.add("cena €/l")
+                if (parsed.liters != null) {
+                    nextLiters = CourierNumberUtils.formatInputDecimal(parsed.liters, 2)
+                }
+            } else if (parsed.liters != null) {
+                nextMode = FuelCalcMode.BY_LITERS
+                nextLiters = CourierNumberUtils.formatInputDecimal(parsed.liters, 2)
+                detectedParts.add("litre")
+            }
+
+            val hint = if (detectedParts.isNotEmpty()) {
+                "Načítané z bločku: ${detectedParts.joinToString(", ")}"
+            } else {
+                "Bloček uložený – údaje zadajte ručne"
+            }
+
+            current.copy(
+                dateEpochDay = nextDate,
+                totalCostInput = nextTotal,
+                calcMode = nextMode,
+                pricePerLiterInput = nextPrice,
+                litersInput = nextLiters,
+                receiptPhotoPath = savedPath,
+                isScanningReceipt = false,
+                receiptOcrHint = hint,
+                errorMessage = null,
+            )
+        }
+    }
+
+    fun removeReceiptPhoto() {
+        fuelFormState.update {
+            it.copy(
+                receiptPhotoPath = null,
+                receiptOcrHint = null,
+                isScanningReceipt = false,
+            )
+        }
+    }
+
     fun startEditFueling(fueling: FuelingEntity) {
         fuelFormState.value = FuelFormState(
             editingId = fueling.id,
@@ -406,6 +606,8 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
             pricePerLiterInput = CourierNumberUtils.formatInputDecimal(fueling.pricePerLiterEur, 3),
             litersInput = CourierNumberUtils.formatInputDecimal(fueling.liters, 2),
             odometerInput = fueling.odometerKm?.let { CourierNumberUtils.formatInputDecimal(it, 1) } ?: "",
+            receiptPhotoPath = fueling.receiptPhotoPath,
+            receiptOcrHint = if (fueling.receiptPhotoPath != null) "Priložený bloček" else null,
         )
     }
 
@@ -479,6 +681,7 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
             pricePerLiterEur = pricePerLiter,
             liters = liters,
             odometerKm = odometer,
+            receiptPhotoPath = form.receiptPhotoPath,
         )
 
         viewModelScope.launch {
@@ -489,12 +692,14 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteFueling(id: Long) {
+        val existingPath = uiState.value.fuelings.firstOrNull { it.id == id }?.receiptPhotoPath
         viewModelScope.launch {
             repository.deleteFueling(id)
+            ReceiptMediaManager.deleteReceiptFile(existingPath)
             if (fuelFormState.value.editingId == id) {
                 resetFuelForm()
             }
-            statusMessage.value = "Tankovanie bolo vymazaná".replace("vymazaná", "vymazané")
+            statusMessage.value = "Tankovanie bolo vymazané"
         }
     }
 }

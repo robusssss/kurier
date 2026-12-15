@@ -1,5 +1,7 @@
 package com.example
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -26,9 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,7 +43,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.domain.AppUpdateEvaluator
 import com.example.ui.CourierViewModel
+import com.example.ui.components.AppInfoDialog
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.screens.FuelingScreen
 import com.example.ui.screens.OverviewScreen
 import com.example.ui.screens.ShiftsScreen
@@ -97,10 +105,40 @@ fun KurierApp(
     viewModel: CourierViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: ROUTE_OVERVIEW
     val snackbarHostState = remember { SnackbarHostState() }
+    var showAppInfoDialog by remember { mutableStateOf(false) }
+
+    uiState.updateState.availableRelease?.let { release ->
+        UpdateAvailableDialog(
+            release = release,
+            onDownloadClick = {
+                viewModel.acknowledgeReleaseAndClearDialog()
+                runCatching {
+                    val intent = Intent(
+                        Intent.ACTION_VIEW,
+                        Uri.parse(AppUpdateEvaluator.LATEST_APK_DOWNLOAD_URL),
+                    )
+                    context.startActivity(intent)
+                }
+            },
+            onDismiss = viewModel::dismissUpdateDialog,
+        )
+    }
+
+    if (showAppInfoDialog) {
+        AppInfoDialog(
+            updateState = uiState.updateState,
+            onCheckUpdates = viewModel::checkUpdatesManually,
+            onDismiss = {
+                showAppInfoDialog = false
+                viewModel.clearManualUpdateStatus()
+            },
+        )
+    }
 
     LaunchedEffect(uiState.statusMessage) {
         uiState.statusMessage?.let { msg ->
@@ -170,6 +208,7 @@ fun KurierApp(
                         viewModel.resetFuelForm()
                         navigateToTab(ROUTE_FUEL)
                     },
+                    onOpenAppInfo = { showAppInfoDialog = true },
                 )
             }
             composable(ROUTE_SHIFTS) {
@@ -194,6 +233,7 @@ fun KurierApp(
                 )
             }
             composable(ROUTE_FUEL) {
+                val cameraDeniedMsg = stringResource(R.string.camera_permission_denied)
                 FuelingScreen(
                     formState = uiState.fuelForm,
                     fuelings = uiState.fuelings,
@@ -205,6 +245,10 @@ fun KurierApp(
                     onPricePerLiterChange = viewModel::updateFuelPricePerLiter,
                     onLitersChange = viewModel::updateFuelLiters,
                     onOdometerChange = viewModel::updateFuelOdometer,
+                    onReceiptSelectedFromGallery = viewModel::processReceiptFromGallery,
+                    onReceiptCapturedFile = viewModel::processReceiptFromCameraFile,
+                    onRemoveReceiptPhoto = viewModel::removeReceiptPhoto,
+                    onCameraPermissionDenied = { viewModel.notifyMessage(cameraDeniedMsg) },
                     onSaveFueling = viewModel::saveFueling,
                     onEditFueling = viewModel::startEditFueling,
                     onCancelEdit = viewModel::resetFuelForm,

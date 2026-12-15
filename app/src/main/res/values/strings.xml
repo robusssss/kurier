@@ -78,4 +78,26 @@
     <string name="dialog_confirm_delete">Vymazať</string>
     <string name="dialog_cancel">Zrušiť</string>
     <string name="dialog_ok">Potvrdiť</string>
+
+    <!-- Receipt OCR & Photo -->
+    <string name="action_take_receipt_photo">Odfotiť bloček</string>
+    <string name="action_pick_receipt_gallery">Galéria</string>
+    <string name="receipt_preview_title">Náhľad bločku</string>
+    <string name="receipt_scanning">Čítam údaje z bločku…</string>
+    <string name="receipt_tap_to_zoom">Ťuknite pre zväčšenie</string>
+    <string name="receipt_remove">Odstrániť fotku bločku</string>
+    <string name="receipt_viewer_close">Zavrieť náhľad</string>
+    <string name="receipt_attached_badge">Bloček</string>
+    <string name="camera_permission_denied">Na fotenie bločku je potrebné povolenie kamery.</string>
+
+    <!-- App Info & Updates -->
+    <string name="about_app_title">Informácie o aplikácii</string>
+    <string name="about_app_version">verzia %1$s</string>
+    <string name="about_app_repo">GitHub: robusssss/kurier</string>
+    <string name="about_check_updates">Skontrolovať aktualizácie</string>
+    <string name="about_checking_updates">Kontrolujem aktualizácie…</string>
+    <string name="update_available_title">Je dostupná nová verzia aplikácie</string>
+    <string name="update_available_default_msg">Na GitHube je pripravené novšie vydanie aplikácie. Kliknutím nižšie otvoríte sťahovanie.</string>
+    <string name="action_download_update">Stiahnuť aktualizáciu</string>
+    <string name="action_update_later">Neskôr</string>
 </resources>

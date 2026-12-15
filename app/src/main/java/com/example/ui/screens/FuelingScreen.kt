@@ -1,8 +1,15 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,12 +33,19 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalGasStation
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -45,14 +59,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
 import com.example.R
+import com.example.data.ReceiptMediaManager
 import com.example.data.local.FuelingEntity
 import com.example.domain.CourierDateUtils
 import com.example.domain.CourierNumberUtils
@@ -63,9 +84,11 @@ import com.example.ui.components.CourierDatePickerDialog
 import com.example.ui.components.CourierTimePickerDialog
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.LargeFieldSelectorButton
+import com.example.ui.components.ReceiptFullscreenZoomDialog
 import com.example.ui.components.TwoOptionSegmentedToggle
 import com.example.ui.theme.CourierTheme
 import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
 fun FuelingScreen(
@@ -79,6 +102,10 @@ fun FuelingScreen(
     onPricePerLiterChange: (String) -> Unit,
     onLitersChange: (String) -> Unit,
     onOdometerChange: (String) -> Unit,
+    onReceiptSelectedFromGallery: (Uri) -> Unit,
+    onReceiptCapturedFile: (File) -> Unit,
+    onRemoveReceiptPhoto: () -> Unit,
+    onCameraPermissionDenied: () -> Unit,
     onSaveFueling: () -> Unit,
     onEditFueling: (FuelingEntity) -> Unit,
     onCancelEdit: () -> Unit,
@@ -86,12 +113,51 @@ fun FuelingScreen(
     modifier: Modifier = Modifier,
 ) {
     val semantic = CourierTheme.semantic
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
     var fuelingPendingDelete by remember { mutableStateOf<FuelingEntity?>(null) }
+    var fullscreenReceiptPath by remember { mutableStateOf<String?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { success ->
+        val file = pendingCameraFile
+        pendingCameraFile = null
+        if (success && file != null) {
+            onReceiptCapturedFile(file)
+        } else {
+            file?.delete()
+        }
+    }
+
+    fun launchCameraCapture() {
+        val (uri, tempFile) = ReceiptMediaManager.createCameraCaptureUri(context)
+        pendingCameraFile = tempFile
+        cameraLauncher.launch(uri)
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            onCameraPermissionDenied()
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            onReceiptSelectedFromGallery(uri)
+        }
+    }
 
     if (showDatePicker) {
         CourierDatePickerDialog(
@@ -116,6 +182,12 @@ fun FuelingScreen(
                 fuelingPendingDelete = null
             },
             onDismiss = { fuelingPendingDelete = null },
+        )
+    }
+    fullscreenReceiptPath?.let { path ->
+        ReceiptFullscreenZoomDialog(
+            photoPath = path,
+            onDismiss = { fullscreenReceiptPath = null },
         )
     }
 
@@ -283,6 +355,169 @@ fun FuelingScreen(
                             modifier = Modifier.weight(0.9f),
                             testTag = "fuel_time_button",
                         )
+                    }
+
+                    // Receipt OCR buttons directly above "Suma spolu (€)"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                val hasPermission = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA,
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasPermission) {
+                                    launchCameraCapture()
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            enabled = !formState.isScanningReceipt,
+                            modifier = Modifier
+                                .weight(1.15f)
+                                .heightIn(min = 52.dp)
+                                .testTag("fuel_camera_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoCamera,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_take_receipt_photo),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                galleryLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                            enabled = !formState.isScanningReceipt,
+                            modifier = Modifier
+                                .weight(0.85f)
+                                .heightIn(min = 52.dp)
+                                .testTag("fuel_gallery_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhotoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.action_pick_receipt_gallery),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    // Small receipt thumbnail preview + OCR status
+                    AnimatedVisibility(
+                        visible = formState.isScanningReceipt || formState.receiptPhotoPath != null,
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("fuel_form_receipt_preview"),
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                val photoPath = formState.receiptPhotoPath
+                                if (photoPath != null) {
+                                    Surface(
+                                        onClick = { fullscreenReceiptPath = photoPath },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.size(width = 60.dp, height = 76.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            AsyncImage(
+                                                model = File(photoPath),
+                                                contentDescription = stringResource(R.string.receipt_preview_title),
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(RoundedCornerShape(10.dp)),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        modifier = Modifier.size(width = 60.dp, height = 76.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                        }
+                                    }
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    if (formState.isScanningReceipt) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp,
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = stringResource(R.string.receipt_scanning),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = formState.receiptOcrHint ?: stringResource(R.string.receipt_preview_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = stringResource(R.string.receipt_tap_to_zoom),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+
+                                if (photoPath != null && !formState.isScanningReceipt) {
+                                    IconButton(
+                                        onClick = onRemoveReceiptPhoto,
+                                        modifier = Modifier.size(48.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.receipt_remove),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Total Cost €
@@ -516,6 +751,7 @@ fun FuelingScreen(
             ) { fueling ->
                 FuelingHistoryCard(
                     fueling = fueling,
+                    onOpenReceipt = { path -> fullscreenReceiptPath = path },
                     onEdit = {
                         onEditFueling(fueling)
                         coroutineScope.launch {
@@ -537,11 +773,16 @@ fun FuelingScreen(
 @Composable
 private fun FuelingHistoryCard(
     fueling: FuelingEntity,
+    onOpenReceipt: (String) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val semantic = CourierTheme.semantic
+    val receiptExists = remember(fueling.receiptPhotoPath) {
+        val p = fueling.receiptPhotoPath
+        !p.isNullOrBlank() && File(p).exists()
+    }
 
     Surface(
         modifier = modifier
@@ -612,6 +853,64 @@ private fun FuelingHistoryCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = semantic.onDriveContainer,
                             fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            if (receiptExists && fueling.receiptPhotoPath != null) {
+                Surface(
+                    onClick = { onOpenReceipt(fueling.receiptPhotoPath) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .testTag("fuel_receipt_thumb_${fueling.id}"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AsyncImage(
+                            model = File(fueling.receiptPhotoPath),
+                            contentDescription = stringResource(R.string.receipt_preview_title),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(8.dp)),
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ReceiptLong,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.receipt_attached_badge),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.receipt_tap_to_zoom),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ZoomIn,
+                            contentDescription = stringResource(R.string.receipt_tap_to_zoom),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
