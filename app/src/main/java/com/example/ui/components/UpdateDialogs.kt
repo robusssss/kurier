@@ -35,6 +35,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+import com.example.data.restoreLegacy
 import com.example.BuildConfig
 import com.example.R
 import com.example.domain.GitHubReleaseInfo
@@ -150,7 +158,7 @@ fun AppInfoDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Surface(
@@ -185,6 +193,25 @@ fun AppInfoDialog(
                     }
                 }
 
+                val context = LocalContext.current.applicationContext
+                val scope = rememberCoroutineScope()
+                val status = remember { mutableStateOf("") }
+                val busy = remember { mutableStateOf(false) }
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) scope.launch {
+                        busy.value = true
+                        status.value = "Obnovujem údaje…"
+                        status.value = runCatching { restoreLegacy(context, uri) }
+                            .getOrElse { "Obnova zlyhala. Použite vlastný Kurier.zip a prázdny denník." }
+                        busy.value = false
+                    }
+                }
+                OutlinedButton(
+                    onClick = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
+                    enabled = !busy.value,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Obnoviť vlastnú zálohu z verzie 1.0") }
+                if (status.value.isNotEmpty()) Text(status.value)
                 if (updateState.manualStatusMessage != null) {
                     Text(
                         text = updateState.manualStatusMessage,
