@@ -25,7 +25,7 @@ jobs:
       - name: Test and build unsigned APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --tests com.example.AppUpdateCheckerTest --tests com.example.KurierMigrationTest :app:assembleRelease -PkurierBuild="$GITHUB_RUN_NUMBER"
+          ./gradlew :app:testDebugUnitTest --tests com.example.AppUpdateCheckerTest --tests com.example.KurierMigrationTest --tests com.example.FuelReceiptTest --tests com.example.ReceiptOcrParserTest :app:assembleRelease -PkurierBuild="$GITHUB_RUN_NUMBER"
           cp app/build/outputs/apk/release/*-unsigned.apk unsigned.apk
       - name: Verify signing on a temporary test copy
         run: |

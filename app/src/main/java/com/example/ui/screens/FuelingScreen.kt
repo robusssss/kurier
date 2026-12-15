@@ -541,18 +541,18 @@ fun FuelingScreen(
                             .testTag("fuel_total_cost_input"),
                     )
 
-                    // Toggle: Price per liter vs Liters (second automatically calculated)
-                    TwoOptionSegmentedToggle(
-                        leftLabel = stringResource(R.string.fuel_calc_mode_price),
-                        rightLabel = stringResource(R.string.fuel_calc_mode_liters),
-                        isLeftSelected = formState.calcMode == FuelCalcMode.BY_PRICE_PER_LITER,
-                        onSelectLeft = { onCalcModeChange(FuelCalcMode.BY_PRICE_PER_LITER) },
-                        onSelectRight = { onCalcModeChange(FuelCalcMode.BY_LITERS) },
-                        leftTestTag = "fuel_mode_price",
-                        rightTestTag = "fuel_mode_liters",
-                    )
-
-                    if (formState.calcMode == FuelCalcMode.BY_PRICE_PER_LITER) {
+                    if (formState.calcMode != FuelCalcMode.BOTH) {
+                        TwoOptionSegmentedToggle(
+                            leftLabel = stringResource(R.string.fuel_calc_mode_price),
+                            rightLabel = stringResource(R.string.fuel_calc_mode_liters),
+                            isLeftSelected = formState.calcMode == FuelCalcMode.BY_PRICE_PER_LITER,
+                            onSelectLeft = { onCalcModeChange(FuelCalcMode.BY_PRICE_PER_LITER) },
+                            onSelectRight = { onCalcModeChange(FuelCalcMode.BY_LITERS) },
+                            leftTestTag = "fuel_mode_price",
+                            rightTestTag = "fuel_mode_liters",
+                        )
+                    }
+                    if (formState.calcMode != FuelCalcMode.BY_LITERS) {
                         OutlinedTextField(
                             value = formState.pricePerLiterInput,
                             onValueChange = onPricePerLiterChange,
@@ -569,7 +569,26 @@ fun FuelingScreen(
                                 .fillMaxWidth()
                                 .testTag("fuel_price_per_liter_input"),
                         )
-
+                    }
+                    if (formState.calcMode != FuelCalcMode.BY_PRICE_PER_LITER) {
+                        OutlinedTextField(
+                            value = formState.litersInput,
+                            onValueChange = onLitersChange,
+                            label = { Text(stringResource(R.string.field_liters)) },
+                            placeholder = { Text("napr. 31,47") },
+                            suffix = { Text("l") },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Next,
+                            ),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("fuel_liters_input"),
+                        )
+                    }
+                    if (formState.calculateLiters) {
                         val autoLiters = formState.computedLiters
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -596,24 +615,7 @@ fun FuelingScreen(
                                 )
                             }
                         }
-                    } else {
-                        OutlinedTextField(
-                            value = formState.litersInput,
-                            onValueChange = onLitersChange,
-                            label = { Text(stringResource(R.string.field_liters)) },
-                            placeholder = { Text("napr. 31,47") },
-                            suffix = { Text("l") },
-                            keyboardOptions = KeyboardOptions(
-                                keyboardType = KeyboardType.Decimal,
-                                imeAction = ImeAction.Next,
-                            ),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("fuel_liters_input"),
-                        )
-
+                    } else if (formState.calculatePrice) {
                         val autoPrice = formState.computedPricePerLiter
                         Surface(
                             modifier = Modifier.fillMaxWidth(),

@@ -36,6 +36,7 @@ enum class DistanceInputMode {
 enum class FuelCalcMode {
     BY_PRICE_PER_LITER,
     BY_LITERS,
+    BOTH,
 }
 
 data class ShiftFormState(
@@ -80,29 +81,58 @@ data class FuelFormState(
     val receiptOcrHint: String? = null,
     val errorMessage: String? = null,
 ) {
+    val calculatePrice: Boolean
+        get() = calcMode == FuelCalcMode.BY_LITERS ||
+            (calcMode == FuelCalcMode.BOTH && pricePerLiterInput.isBlank() && litersInput.isNotBlank())
+    val calculateLiters: Boolean
+        get() = calcMode == FuelCalcMode.BY_PRICE_PER_LITER ||
+            (calcMode == FuelCalcMode.BOTH && litersInput.isBlank() && pricePerLiterInput.isNotBlank())
+
+    private fun divideTotalBy(input: String): Double? {
+        val total = CourierNumberUtils.parseDecimalInput(totalCostInput) ?: return null
+        val divisor = CourierNumberUtils.parseDecimalInput(input) ?: return null
+        return if (divisor > 0) total / divisor else null
+    }
+
     val computedPricePerLiter: Double?
-        get() {
-            val total = CourierNumberUtils.parseDecimalInput(totalCostInput)
-            return when (calcMode) {
-                FuelCalcMode.BY_PRICE_PER_LITER -> CourierNumberUtils.parseDecimalInput(pricePerLiterInput)
-                FuelCalcMode.BY_LITERS -> {
-                    val liters = CourierNumberUtils.parseDecimalInput(litersInput)
-                    if (total != null && liters != null && liters > 0.0) total / liters else null
-                }
-            }
-        }
+        get() = if (calculatePrice) divideTotalBy(litersInput)
+            else CourierNumberUtils.parseDecimalInput(pricePerLiterInput)
 
     val computedLiters: Double?
-        get() {
-            val total = CourierNumberUtils.parseDecimalInput(totalCostInput)
-            return when (calcMode) {
-                FuelCalcMode.BY_PRICE_PER_LITER -> {
-                    val price = CourierNumberUtils.parseDecimalInput(pricePerLiterInput)
-                    if (total != null && price != null && price > 0.0) total / price else null
-                }
-                FuelCalcMode.BY_LITERS -> CourierNumberUtils.parseDecimalInput(litersInput)
-            }
+        get() = if (calculateLiters) divideTotalBy(pricePerLiterInput)
+            else CourierNumberUtils.parseDecimalInput(litersInput)
+
+    fun withReceipt(parsed: ParsedReceiptData): FuelFormState {
+        val price = parsed.pricePerLiterEur
+        val liters = parsed.liters
+        val mode = when {
+            price != null && liters != null -> FuelCalcMode.BOTH
+            liters != null -> FuelCalcMode.BY_LITERS
+            price != null -> FuelCalcMode.BY_PRICE_PER_LITER
+            else -> calcMode
         }
+        val fields = listOfNotNull(
+            parsed.dateEpochDay?.let { "dátum" },
+            parsed.totalCostEur?.let { "suma" },
+            price?.let { "cena €/l" },
+            liters?.let { "litre" },
+        )
+        val hasFuel = price != null || liters != null
+        return copy(
+            dateEpochDay = parsed.dateEpochDay ?: dateEpochDay,
+            totalCostInput = parsed.totalCostEur?.let { CourierNumberUtils.formatInputDecimal(it, 2) }
+                ?: if (hasFuel) "" else totalCostInput,
+            calcMode = mode,
+            pricePerLiterInput = price?.let { CourierNumberUtils.formatInputDecimal(it, 3) }
+                ?: if (hasFuel || parsed.totalCostEur != null) "" else pricePerLiterInput,
+            litersInput = liters?.let { CourierNumberUtils.formatInputDecimal(it, 3) }
+                ?: if (hasFuel || parsed.totalCostEur != null) "" else litersInput,
+            receiptOcrHint = if (fields.isEmpty()) "Bloček uložený – údaje zadajte ručne"
+                else "Načítané z bločka: ${fields.joinToString(", ")}",
+            isScanningReceipt = false,
+            errorMessage = null,
+        )
+    }
 }
 
 data class UpdateUiState(
@@ -422,6 +452,7 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
     fun updateFuelCalcMode(mode: FuelCalcMode) {
         fuelFormState.update { current ->
             when (mode) {
+                FuelCalcMode.BOTH -> current.copy(calcMode = mode)
                 FuelCalcMode.BY_PRICE_PER_LITER -> {
                     val price = current.computedPricePerLiter
                     current.copy(
@@ -504,54 +535,8 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
             ParsedReceiptData()
         }
 
-        val detectedParts = mutableListOf<String>()
         fuelFormState.update { current ->
-            var nextDate = current.dateEpochDay
-            if (parsed.dateEpochDay != null) {
-                nextDate = parsed.dateEpochDay
-                detectedParts.add("dátum")
-            }
-
-            var nextTotal = current.totalCostInput
-            if (parsed.totalCostEur != null) {
-                nextTotal = CourierNumberUtils.formatInputDecimal(parsed.totalCostEur, 2)
-                detectedParts.add("suma")
-            }
-
-            var nextMode = current.calcMode
-            var nextPrice = current.pricePerLiterInput
-            var nextLiters = current.litersInput
-
-            if (parsed.pricePerLiterEur != null) {
-                nextMode = FuelCalcMode.BY_PRICE_PER_LITER
-                nextPrice = CourierNumberUtils.formatInputDecimal(parsed.pricePerLiterEur, 3)
-                detectedParts.add("cena €/l")
-                if (parsed.liters != null) {
-                    nextLiters = CourierNumberUtils.formatInputDecimal(parsed.liters, 2)
-                }
-            } else if (parsed.liters != null) {
-                nextMode = FuelCalcMode.BY_LITERS
-                nextLiters = CourierNumberUtils.formatInputDecimal(parsed.liters, 2)
-                detectedParts.add("litre")
-            }
-
-            val hint = if (detectedParts.isNotEmpty()) {
-                "Načítané z bločku: ${detectedParts.joinToString(", ")}"
-            } else {
-                "Bloček uložený – údaje zadajte ručne"
-            }
-
-            current.copy(
-                dateEpochDay = nextDate,
-                totalCostInput = nextTotal,
-                calcMode = nextMode,
-                pricePerLiterInput = nextPrice,
-                litersInput = nextLiters,
-                receiptPhotoPath = savedPath,
-                isScanningReceipt = false,
-                receiptOcrHint = hint,
-                errorMessage = null,
-            )
+            if (current.receiptPhotoPath == savedPath) current.withReceipt(parsed) else current
         }
     }
 
@@ -571,9 +556,9 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
             dateEpochDay = CourierDateUtils.localMillisToEpochDay(fueling.dateTimeEpochMillis),
             timeMinutesOfDay = CourierDateUtils.localMillisToMinutesOfDay(fueling.dateTimeEpochMillis),
             totalCostInput = CourierNumberUtils.formatInputDecimal(fueling.totalCostEur, 2),
-            calcMode = FuelCalcMode.BY_PRICE_PER_LITER,
+            calcMode = FuelCalcMode.BOTH,
             pricePerLiterInput = CourierNumberUtils.formatInputDecimal(fueling.pricePerLiterEur, 3),
-            litersInput = CourierNumberUtils.formatInputDecimal(fueling.liters, 2),
+            litersInput = CourierNumberUtils.formatInputDecimal(fueling.liters, 3),
             odometerInput = fueling.odometerKm?.let { CourierNumberUtils.formatInputDecimal(it, 1) } ?: "",
             receiptPhotoPath = fueling.receiptPhotoPath,
             receiptOcrHint = if (fueling.receiptPhotoPath != null) "Priložený bloček" else null,
@@ -597,31 +582,14 @@ class CourierViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
-        val pricePerLiter: Double
-        val liters: Double
-        when (form.calcMode) {
-            FuelCalcMode.BY_PRICE_PER_LITER -> {
-                val price = CourierNumberUtils.parseDecimalInput(form.pricePerLiterInput)
-                if (price == null || price <= 0.0) {
-                    fuelFormState.update {
-                        it.copy(errorMessage = "Zadajte platnú cenu za liter (€/l).")
-                    }
-                    return
-                }
-                pricePerLiter = price
-                liters = totalCost / price
+        val pricePerLiter = form.computedPricePerLiter
+        val liters = form.computedLiters
+        if (pricePerLiter == null || !pricePerLiter.isFinite() || pricePerLiter <= 0.0 ||
+            liters == null || !liters.isFinite() || liters <= 0.0) {
+            fuelFormState.update {
+                it.copy(errorMessage = "Skontrolujte cenu za liter a množstvo litrov.")
             }
-            FuelCalcMode.BY_LITERS -> {
-                val parsedLiters = CourierNumberUtils.parseDecimalInput(form.litersInput)
-                if (parsedLiters == null || parsedLiters <= 0.0) {
-                    fuelFormState.update {
-                        it.copy(errorMessage = "Zadajte platné množstvo litrov.")
-                    }
-                    return
-                }
-                liters = parsedLiters
-                pricePerLiter = totalCost / parsedLiters
-            }
+            return
         }
 
         val odometer = if (form.odometerInput.isBlank()) {
