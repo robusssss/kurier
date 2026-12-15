@@ -113,7 +113,7 @@ data class FuelFormState(
         }
         val fields = listOfNotNull(
             parsed.dateEpochDay?.let { "dátum" },
-            parsed.totalCostEur?.let { "suma" },
+            parsed.totalCostEur?.takeUnless { parsed.derivedTotal }?.let { "suma" },
             price?.let { "cena €/l" },
             liters?.let { "litre" },
         )
@@ -128,7 +128,11 @@ data class FuelFormState(
             litersInput = liters?.let { CourierNumberUtils.formatInputDecimal(it, 3) }
                 ?: if (hasFuel || parsed.totalCostEur != null) "" else litersInput,
             receiptOcrHint = if (fields.isEmpty()) "Bloček uložený – údaje zadajte ručne"
-                else "Načítané z bločka: ${fields.joinToString(", ")}",
+                else "Načítané z bločka: ${fields.joinToString(", ")}" + when {
+                    parsed.derivedTotal -> "\nSuma je vypočítaná. Skontrolujte ju podľa bločka."
+                    hasFuel && parsed.totalCostEur == null -> "\nDoplňte sumu z bločka."
+                    else -> ""
+                },
             isScanningReceipt = false,
             errorMessage = null,
         )

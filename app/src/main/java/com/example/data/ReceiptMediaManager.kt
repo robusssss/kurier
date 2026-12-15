@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import com.example.domain.ReceiptOcrParser
 import android.net.Uri
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
@@ -71,7 +72,17 @@ object ReceiptMediaManager {
                 .addOnSuccessListener { visionText ->
                     recognizer.close()
                     if (continuation.isActive) {
-                        continuation.resume(visionText.text)
+                        val lines = visionText.textBlocks.flatMap { it.lines }
+                        val fragments = lines.mapNotNull { line ->
+                            val box = line.boundingBox ?: return@mapNotNull null
+                            ReceiptOcrParser.Fragment(
+                                line.text, box.left, box.exactCenterY(), box.height(),
+                            )
+                        }
+                        val text = if (fragments.isNotEmpty() && fragments.size == lines.size) {
+                            ReceiptOcrParser.readRows(fragments)
+                        } else visionText.text
+                        continuation.resume(text)
                     }
                 }
                 .addOnFailureListener { error ->

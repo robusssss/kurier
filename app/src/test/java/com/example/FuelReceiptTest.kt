@@ -42,4 +42,40 @@ class FuelReceiptTest {
         assertTrue(form.litersInput.isEmpty())
         assertEquals(30.0, form.computedLiters!!, 0.000001)
     }
+
+    @Test fun photographedReceiptWithSeparateColumns() {
+        val text = ReceiptOcrParser.readRows(listOf(
+            ReceiptOcrParser.Fragment("Množstvo", 10, 90f, 20),
+            ReceiptOcrParser.Fragment("Cena za liter", 10, 135f, 20),
+            ReceiptOcrParser.Fragment("CELKOM", 10, 185f, 22),
+            ReceiptOcrParser.Fragment("Platba", 10, 225f, 18),
+            ReceiptOcrParser.Fragment("32,50 L", 260, 87f, 20),
+            ReceiptOcrParser.Fragment("I,540 EUR/I", 240, 138f, 20),
+            ReceiptOcrParser.Fragment("50,05 EUR", 235, 190f, 23),
+            ReceiptOcrParser.Fragment("Kartou", 253, 229f, 19),
+        ))
+        val form = scan(text)
+        assertEquals("50,05", form.totalCostInput)
+        assertEquals(32.5, form.computedLiters!!, 0.000001)
+        assertEquals(1.54, form.computedPricePerLiter!!, 0.000001)
+        assertFalse(form.calculatePrice)
+        assertFalse(form.calculateLiters)
+    }
+
+    @Test fun detachedTotalSkipsQuantityAndPrice() {
+        val form = scan("CELKOM\nPlatba\n32,50 L\n1,540 EUR/L\n50,05 EUR")
+        assertEquals("50,05", form.totalCostInput)
+        assertEquals(32.5, form.computedLiters!!, 0.000001)
+    }
+
+    @Test fun neverInventOneEuroPriceFromQuantity() {
+        val form = scan("CELKOM\n32,50 L")
+        assertTrue(form.totalCostInput.isEmpty())
+        assertNull(form.computedPricePerLiter)
+        val invalid = scan("32,50 L\nCELKOM 32,50 EUR")
+        assertTrue(invalid.totalCostInput.isEmpty())
+        val derived = scan("32,50 L x 1,540 EUR/L")
+        assertEquals("50,05", derived.totalCostInput)
+        assertTrue(derived.receiptOcrHint!!.contains("vypočítaná"))
+    }
 }

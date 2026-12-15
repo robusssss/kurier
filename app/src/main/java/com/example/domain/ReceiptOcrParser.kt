@@ -9,12 +9,34 @@ data class ParsedReceiptData(
     val pricePerLiterEur: Double? = null,
     val liters: Double? = null,
     val dateEpochDay: Long? = null,
+    val derivedTotal: Boolean = false,
 ) {
     val hasAnyField: Boolean
         get() = totalCostEur != null || pricePerLiterEur != null || liters != null || dateEpochDay != null
 }
 
 object ReceiptOcrParser {
+
+    // ML Kit may return the label column first, followed by all values.
+    data class Fragment(val text: String, val left: Int, val centerY: Float, val height: Int)
+
+    fun readRows(parts: List<Fragment>): String {
+        val rows = mutableListOf<MutableList<Fragment>>()
+        for (part in parts.sortedBy { it.centerY }) {
+            val row = rows.lastOrNull()
+            val anchor = row?.firstOrNull()
+            if (row != null && anchor != null &&
+                part.centerY - anchor.centerY <= minOf(part.height, anchor.height) * 0.62f
+            ) {
+                row.add(part)
+            } else {
+                rows.add(mutableListOf(part))
+            }
+        }
+        return rows.joinToString("\n") { row ->
+            row.sortedBy { it.left }.joinToString(" ") { it.text }
+        }
+    }
 
     private val dateRegex = Regex("""\b(0?[1-9]|[12]\d|3[01])\s*\.\s*(0?[1-9]|1[0-2])\s*\.\s*(20\d{2})\b""")
     private val decimalNumberRegex = Regex("""(?<!\d)(\d{1,5}\s*[.,]\s*\d{2,3})(?!\d)""")
@@ -28,12 +50,15 @@ object ReceiptOcrParser {
         RegexOption.IGNORE_CASE,
     )
     private val unitPriceExplicitRegex = Regex(
-        """(\d\s*[.,]\s*\d{2,3})\s*(?:€|EUR)?\s*/\s*[lL]\b""",
+        """(?<!\d)([0-9IiLl|]\s*[.,]\s*\d{2,3})\s*(?:€|EUR)?\s*/\s*[lLiI1|](?!\w)""",
         RegexOption.IGNORE_CASE,
     )
     private val multiplyPriceRegex = Regex(
         """[xX*×]\s*(\d\s*[.,]\s*\d{2,3})(?!\d)""",
     )
+
+    private val priceLabel = Regex("""\bCENA\s+ZA\s+LITER\b""")
+    private val amountWithCurrency = Regex("""(?<!\d)(\d{1,5}\s*[.,]\s*\d{2})(?!\d)\s*(?:EUR|€)(?!\s*/)""", RegexOption.IGNORE_CASE)
 
     private val totalTier1Keywords = listOf("K UHRADE", "CELKOM", "SPOLU", "CELKOVA SUMA", "SUMA SPOLU")
     private val totalTier2Keywords = listOf("PLATBA", "KARTOU", "HOTOVOST", "ZAPLATENE", "SUMA")
@@ -56,6 +81,11 @@ object ReceiptOcrParser {
         val pricePerLiter = explicitPrice
             ?: extractFallbackFuelPrice(lines, normalizedLines, totalCost, liters)
 
+        // A column mix-up can put the quantity into the amount field.
+        if (liters != null && totalCost == liters && pricePerLiter != 1.0) {
+            totalCost = null
+        }
+        val derivedTotal = totalCost == null && liters != null && pricePerLiter != null
         if (totalCost == null && liters != null && pricePerLiter != null) {
             totalCost = liters * pricePerLiter
         }
@@ -65,6 +95,7 @@ object ReceiptOcrParser {
             pricePerLiterEur = pricePerLiter,
             liters = liters,
             dateEpochDay = dateEpochDay,
+            derivedTotal = derivedTotal,
         )
     }
 
@@ -107,25 +138,23 @@ object ReceiptOcrParser {
         // Tier 2: PLATBA, KARTOU, HOTOVOSŤ, SUMA
         findAmountNearKeywords(lines, normalizedLines, totalTier2Keywords)?.let { return it }
 
-        // Tier 3: Lines explicitly mentioning EUR or € (excluding unit prices €/l and tax lines)
-        val eurCandidates = mutableListOf<Double>()
-        for (i in lines.indices) {
-            val norm = normalizedLines[i]
-            val raw = lines[i]
-            if (ignoredTotalKeywords.any { norm.contains(it) }) continue
-            if (norm.contains("EUR") || raw.contains("€")) {
-                val twoDec = extractMoneyAmounts(raw, preferTwoDecimals = true)
-                if (twoDec.isNotEmpty()) {
-                    eurCandidates.add(twoDec.last())
-                } else if (i + 1 < lines.size) {
-                    val nextAmounts = extractMoneyAmounts(lines[i + 1], preferTwoDecimals = true)
-                    if (nextAmounts.isNotEmpty()) {
-                        eurCandidates.add(nextAmounts.first())
-                    }
-                }
-            }
+        // A detached currency amount is stronger evidence than a nearby quantity.
+        return lines.indices.reversed().firstNotNullOfOrNull { i ->
+            if (ignoredTotalKeywords.any { normalizedLines[i].contains(it) }) null
+            else moneyOnLine(lines[i], normalizedLines[i], requireCurrency = true)
         }
-        return eurCandidates.lastOrNull()
+    }
+
+    private fun moneyOnLine(line: String, norm: String, requireCurrency: Boolean): Double? {
+        val cleaned = dateRegex.replace(line, " ")
+        val currency = amountWithCurrency.findAll(cleaned).lastOrNull()
+        if (currency != null) return parseOcrNumber(currency.groupValues[1])?.takeIf { it in 0.01..5000.0 }
+        if (requireCurrency || litersRegex.containsMatchIn(cleaned) ||
+            unitPriceExplicitRegex.containsMatchIn(cleaned) || priceLabel.containsMatchIn(norm) ||
+            norm.contains("MNOZSTVO")) return null
+        return twoDecimalNumberRegex.findAll(cleaned).lastOrNull()?.let {
+            parseOcrNumber(it.groupValues[1])?.takeIf { n -> n in 0.01..5000.0 }
+        }
     }
 
     private fun findAmountNearKeywords(
@@ -133,26 +162,20 @@ object ReceiptOcrParser {
         normalizedLines: List<String>,
         keywords: List<String>,
     ): Double? {
-        // Scan from bottom up for total lines (totals appear near bottom of receipts)
-        for (i in lines.indices.reversed()) {
+        val labels = lines.indices.reversed().filter { i ->
             val norm = normalizedLines[i]
-            if (ignoredTotalKeywords.any { norm.contains(it) }) continue
-            if (keywords.any { norm.contains(it) }) {
-                val sameLineAmounts = extractMoneyAmounts(lines[i], preferTwoDecimals = true)
-                if (sameLineAmounts.isNotEmpty()) {
-                    return sameLineAmounts.last()
-                }
-                // Check next 1-2 lines if OCR split label & right-aligned value
-                for (offset in 1..2) {
-                    val nextIdx = i + offset
-                    if (nextIdx < lines.size) {
-                        val nextNorm = normalizedLines[nextIdx]
-                        if (ignoredTotalKeywords.any { nextNorm.contains(it) }) continue
-                        val nextAmounts = extractMoneyAmounts(lines[nextIdx], preferTwoDecimals = true)
-                        if (nextAmounts.isNotEmpty()) {
-                            return nextAmounts.first()
-                        }
-                    }
+            ignoredTotalKeywords.none { norm.contains(it) } && keywords.any { norm.contains(it) }
+        }
+        for (i in labels) {
+            moneyOnLine(lines[i], normalizedLines[i], false)?.let { return it }
+        }
+        for (currencyOnly in listOf(true, false)) {
+            for (i in labels) {
+                for (j in i + 1..minOf(i + 4, lines.lastIndex)) {
+                    val norm = normalizedLines[j]
+                    if (ignoredTotalKeywords.any { norm.contains(it) }) continue
+                    if (!currencyOnly && j > i + 2) continue
+                    moneyOnLine(lines[j], norm, currencyOnly)?.let { return it }
                 }
             }
         }
@@ -199,7 +222,8 @@ object ReceiptOcrParser {
         for (line in lines) {
             val explicitMatch = unitPriceExplicitRegex.find(line) ?: multiplyPriceRegex.find(line)
             if (explicitMatch != null) {
-                val p = parseOcrNumber(explicitMatch.groupValues[1])
+                val digits = explicitMatch.groupValues[1].replace(Regex("[IiLl|]"), "1")
+                val p = parseOcrNumber(digits)
                 if (p != null && p in 1.0..2.6) {
                     foundPrice = p
                     break
@@ -267,23 +291,6 @@ object ReceiptOcrParser {
         return threeDecimalPreferred.firstOrNull()
             ?: twoDecimalPreferred.firstOrNull()
             ?: widerThreeDecimal.firstOrNull()
-    }
-
-    private fun extractMoneyAmounts(line: String, preferTwoDecimals: Boolean): List<Double> {
-        val primary = if (preferTwoDecimals) {
-            twoDecimalNumberRegex.findAll(line)
-                .mapNotNull { parseOcrNumber(it.groupValues[1]) }
-                .filter { it in 0.01..5000.0 }
-                .toList()
-        } else {
-            emptyList()
-        }
-        if (primary.isNotEmpty()) return primary
-
-        return decimalNumberRegex.findAll(line)
-            .mapNotNull { parseOcrNumber(it.groupValues[1]) }
-            .filter { it in 0.01..5000.0 }
-            .toList()
     }
 
     private fun parseOcrNumber(raw: String): Double? {
