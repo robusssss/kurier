@@ -1,0 +1,53 @@
+﻿KURIÉR • Prechod z verzie 1.0 na trvalý podpis (Windows 10/11)
+
+Najprv rozbaľ celý balík do súkromného priečinka v počítači. Skripty nespúšťaj ako správca.
+Ani jeden skript neodinštaluje aplikáciu. Údaje z telefónu zostávajú v tvojom PC.
+Ak máš pôvodný podpisový kľúč, nevytváraj nový. Najprv over jeho použitie.
+
+1. Záloha pôvodnej aplikácie z GitHubu
+
+• Ak je denník prázdny a nemáš v ňom žiadne dáta, pokračuj bodom 2.
+• Ulož rozpracované záznamy. Poznač si počty zmien a tankovaní za celé obdobie.
+• Skript potrebuje adb.exe. Použije ho z Android Studia alebo z rovnakého priečinka ako Zaloha.cmd.
+  V prípade potreby rozbaľ Platform Tools pre Windows a vlož Zaloha.cmd vedľa adb.exe.
+  https://developer.android.com/tools/releases/platform-tools
+• Zapni v mobile ladenie cez USB. Pripoj len tento telefón dátovým káblom.
+  Povoľ ladenie iba svojmu počítaču. Spusť Zaloha.cmd a postupuj podľa okna.
+• Skript zavrie aplikáciu a cez Android run-as skopíruje databázy a súbory vrátane fotiek.
+  Funguje iba s pôvodnou laditeľnou verziou com.robus.nazovapky. Pri chybe nič neodinštaluj.
+• Po úspešnej kontrole ulož celý vytvorený priečinok bezpečne mimo verejných a zdieľaných miest.
+  Obsahuje aj nešifrované súkromné údaje. Skopíruj Kurier.zip do priečinka Download v mobile.
+  Vypni ladenie cez USB. Od zálohy už do starého denníka nepridávaj nové záznamy.
+• Kontrola porovná rozbalené súbory s kópiou z telefónu. Nezaručuje čitateľnosť všetkých záznamov.
+  Dôležité údaje si pred odstránením starej aplikácie over aj na druhom zariadení s novým APK.
+  Ak zálohu nevieš overiť, nechaj pôvodnú aplikáciu nainštalovanú.
+
+2. Trvalý podpis (iba raz, len vlastník repozitára)
+
+• Potrebuješ Android Studio alebo JDK s príkazom keytool. Prihlás sa do GitHubu ako vlastník.
+  Pred kopírovaním vypni históriu a synchronizáciu schránky Windows a správcov schránky.
+• Spusť Podpis.cmd. Vytvor si silné heslo a ulož si ho do správcu hesiel.
+  Pri písaní v okne sa heslo nezobrazuje. Potvrď ho a na výzvu ho zadaj znova.
+• Skript otvorí GitHub. Over adresu https://github.com/robusssss/kurier/settings/secrets/actions/new
+  Do Name zadaj presne KURIER_KEYSTORE_BASE64. Ak tento záznam už existuje, neprepisuj ho.
+• Vráť sa do okna skriptu a stlač kláves podľa pokynov. Do políčka Secret vlož cez Ctrl+V
+  obsah schránky a klikni Add secret. Vráť sa do okna skriptu a potvrď vymazanie schránky.
+  Prenosová kópia podpisu je citlivá. Nikdy ju nevkladaj do chatu, zdrojového kódu ani AI Studia.
+  Ak sa skript prerušil, odstráň len dočasný súbor prenos-*.p12 a vyčisti schránku.
+• Uschovaj si šifrovanú kópiu pôvodného súboru %LOCALAPPDATA%\KurierPodpis\kurier.p12.
+  Potrebuješ ho s heslom aj v budúcnosti. Neposielaj ho ďalším osobám.
+• V GitHube otvor Actions → Build and Release APK → Run workflow → main → Run workflow.
+  https://github.com/robusssss/kurier/actions/workflows/build.yml
+  Over úspech kroku Update latest a nový názov vydania Kuriér Denník 1.x.
+  https://github.com/robusssss/kurier/releases/tag/latest
+
+3. Jednorazový prechod
+
+• Pred inštaláciou over, že je zverejnené nové podpísané APK. Staré vydanie 1.0 túto opravu nemá.
+  Ak Android odmietne inštaláciu pre odlišný podpis, pôvodnú aplikáciu odstráň až po overení zálohy.
+  Odinštalovaním sa odstránia jej lokálne dáta.
+• V novej aplikácii otvor Prehľad → informácie → Obnoviť vlastnú zálohu z verzie 1.0.
+  Vyber svoj Kurier.zip. Obnova je určená len pre prázdny denník a do 1 GB rozbalených dát.
+  Skontroluj počty zmien, tankovaní a fotky. Pri chybe si ponechaj pôvodnú zálohu.
+• Pri ďalších vydaniach používaj rovnaký podpis. Upozornenie sa objaví pri otvorení
+  alebo návrate z pozadia s internetovým pripojením. Inštaláciu vždy potvrdíš v Androide.
