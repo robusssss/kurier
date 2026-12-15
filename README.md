@@ -7,7 +7,7 @@
 ![Offline](https://shields.io)
 ![Cena](https://shields.io)
 
-### [⬇️ STIAHNUŤ NAJNOVŠIU VERZIU (kurier.apk)](https://github.com)
+### [⬇️ STIAHNUŤ NAJNOVŠIU VERZIU (kurier.apk)](https://github.com/robusssss/kurier/releases/download/latest/kurier.apk)
 *(Priame stiahnutie inštalačného súboru pre Android – bez registrácie a prihlasovania)*
 
 </div>
@@ -38,7 +38,7 @@
 ---
 
 ## 📲 Ako aplikáciu nainštalovať?
-1. Ťuknite na tlačidlo **[Stiahnuť najnovšiu verziu](https://github.com)** vyššie.
+1. Ťuknite na tlačidlo **[Stiahnuť najnovšiu verziu](https://github.com/robusssss/kurier/releases/download/latest/kurier.apk)** vyššie.
 2. Po stiahnutí otvorte súbor **`kurier.apk`** v lište oznámení alebo v priečinku *Stiahnuté*.
 3. Ak vás telefón upozorní na inštaláciu z neznámeho zdroja (mimo Obchodu Play), ťuknite na **Nastavenia → Povoliť z tohto zdroja** a potvrďte **Inštalovať**.
 
