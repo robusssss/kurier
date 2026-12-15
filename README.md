@@ -1,26 +1,48 @@
-# # 🚚 Kuriér Denník (Android aplikácia)
+<div align="center">
 
-Jednoduchá a prehľadná mobilná aplikácia vytvorená priamo pre kuriérov a vodičov. Majte svoje jazdy, odpracovaný čas, tankovanie a čistý zisk vždy pod kontrolou priamo v telefóne.
+# 🚚 Kuriér Denník
+**Praktický offline pomocník pre kuriérov, rozvozcov a vodičov na sledovanie zárobkov, jázd a tankovania.**
 
-## 📥 Stiahnutie aplikácie (Zadarmo)
-1. Prejdite do sekcie **[Releases (Najnovšia verzia)](https://github.com)**.
-2. V časti **Assets** ťuknite na súbor **`kurier.apk`** a stiahnite ho do mobilu.
-3. Otvorte stiahnutý súbor a potvrďte inštaláciu *(ak sa Android opýta na inštaláciu z neznámeho zdroja, dočasne ju povoľte)*.
+![Platforma](https://shields.io)
+![Offline](https://shields.io)
+![Cena](https://shields.io)
 
-## ✨ Hlavné funkcie
-- **Prehľad dňa:** Okamžitý výpočet čistého zisku, priemerného zárobku na hodinu a nákladov na 1 km.
-- **Evidencia jázd a zárobkov:** Rýchle zapisovanie odpracovaných hodín, najazdených kilometrov a dennej tržby.
-- **Záznam tankovania:** Prehľad výdavkov na palivo a spotreby.
-- **Offline fungovanie:** Všetky dáta sú uložené bezpečne priamo vo vašom telefóne.
-- - **Fotenie bločkov (OCR):** Odfotenie bločku pri tankovaní s automatickým prečítaním sumy v € a množstva litrov (funguje 100 % offline) + uloženie fotky pre kontrolu.
-- **Automatické upozornenie na aktualizácie:** Aplikácia sama skontroluje dostupnosť novej verzie na GitHube a ponúkne jej stiahnutie jedným kliknutím.
+### [⬇️ STIAHNUŤ NAJNOVŠIU VERZIU (kurier.apk)](https://github.com)
+*(Priame stiahnutie inštalačného súboru pre Android – bez registrácie a prihlasovania)*
 
+</div>
 
+---
 
+## ✨ Čo aplikácia dokáže?
+
+| Funkcia | Popis |
+| :--- | :--- |
+| **📊 Prehľad dňa** | Okamžitý výpočet čistého zisku po odrátaní paliva, priemerný zárobok na hodinu a náklady na 1 km. |
+| **🚗 Evidencia jázd** | Rýchle zapisovanie odpracovaných hodín, najazdených kilometrov a dennej tržby. |
+| **⛽ Tankovanie a OCR** | Odfotenie bločku priamo v apke s **automatickým prečítaním sumy v € a litrov** (100 % offline) + uloženie fotky. |
+| **🔄 Auto-aktualizácie** | Aplikácia sama skontroluje novú verziu na GitHube a ponúkne jej stiahnutie jedným kliknutím. |
+| **🔒 Súkromie** | Všetky dáta aj fotky bločkov ostávajú uložené výhradne vo vašom telefóne. |
+
+---
 
 ## 📱 Ukážky z aplikácie
-<img width="325" height="693" alt="obrázok" src="https://github.com/user-attachments/assets/9f273d7c-ffc6-4efe-9c3f-d2257616b7e3" />
-<img width="321" height="695" alt="obrázok" src="https://github.com/user-attachments/assets/7c1a2c8b-652d-4556-ad4d-9f0937c9f1be" />
-<img width="333" height="709" alt="obrázok" src="https://github.com/user-attachments/assets/3d7b0f01-bd89-4ac3-85c9-f0eef0d33808" />
 
+| Prehľad kuriéra | Nové tankovanie (OCR) | História a štatistiky |
+| :---: | :---: | :---: |
+| *<img width="309" height="656" alt="obrázok" src="https://github.com/user-attachments/assets/ff9404d2-e38d-4085-93f5-6c935a467d21" />
+* | *<img width="328" height="704" alt="obrázok" src="https://github.com/user-attachments/assets/c4053a12-009d-40f4-9925-93e4107de1db" />
+* | *<img width="331" height="697" alt="obrázok" src="https://github.com/user-attachments/assets/0a88e200-0ae0-4429-905d-77fb22faff20" />
+* |
 
+---
+
+## 📲 Ako aplikáciu nainštalovať?
+1. Ťuknite na tlačidlo **[Stiahnuť najnovšiu verziu](https://github.com)** vyššie.
+2. Po stiahnutí otvorte súbor **`kurier.apk`** v lište oznámení alebo v priečinku *Stiahnuté*.
+3. Ak vás telefón upozorní na inštaláciu z neznámeho zdroja (mimo Obchodu Play), ťuknite na **Nastavenia → Povoliť z tohto zdroja** a potvrďte **Inštalovať**.
+
+---
+<div align="center">
+<sub>© 2026 robusssss • Všetky práva vyhradené • Určené na bezplatné osobné použitie.</sub>
+</div>
