@@ -43,6 +43,14 @@
 3. Ak vás telefón upozorní na inštaláciu z neznámeho zdroja (mimo Obchodu Play), ťuknite na **Nastavenia → Povoliť z tohto zdroja** a potvrďte **Inštalovať**.
 
 ---
+## Podmienky používania a zákaz predaja
+
+Aplikáciu Kuriér Denník môžeš bezplatne používať na osobné účely a zdieľať oficiálny odkaz na jej stiahnutie.
+
+**Bez predchádzajúceho písomného súhlasu držiteľa práv je zakázané aplikáciu predávať, šíriť za poplatok alebo inak komerčne distribuovať, pokiaľ zákon neustanovuje inak.**
+
+Licencie súčastí tretích strán zostávajú v platnosti.
+
 <div align="center">
-<sub>© 2026 robusssss • Všetky práva vyhradené • Určené na bezplatné osobné použitie.</sub>
+<sub>© 2026 robusssss • Všetky práva vyhradené.</sub>
 </div>
